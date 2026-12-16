@@ -1,6 +1,7 @@
 package it.unibo.cus.model.classes;
 
 import it.unibo.cus.model.classes.task.DecideOpening;
+import it.unibo.cus.model.classes.task.helperIO.IOhelperDBS;
 import it.unibo.cus.model.classes.task.helperIO.IOhelperWCS;
 import it.unibo.cus.model.enums.ProblemsState;
 import it.unibo.cus.model.enums.WorkMode;
@@ -202,6 +203,29 @@ public final class State {
         boolean htmlAnswerValve
     ) {}
 
+    public record SystemState(
+        WorkMode workMode,
+        ProblemsState problemsState
+    ){}
+
+    public static float getWaterLevel() {
+        synchronized (LOCK) {
+            return waterLevel;
+        }
+    }
+
+    public static ProblemsState getProblemsState() {
+        synchronized (LOCK) {
+            return problemsState;
+        }
+    }
+
+    public static SystemState getSystemState() {
+        synchronized (LOCK) {
+            return new SystemState(workMode, problemsState);
+        }
+    }
+
     public static Snapshot getSnapshot() {
         synchronized (LOCK) {
             return new Snapshot(
@@ -227,6 +251,12 @@ public final class State {
         }
     }
 
+    public static void setValveObj(int percentage) {
+        synchronized (LOCK) {
+            valveOpenPercentage = percentage;
+        }
+    }
+
     public static void setDbsInactive(boolean inactive) {
         synchronized (LOCK) {
             dbsInactive = inactive;
@@ -241,6 +271,12 @@ public final class State {
             if (newValveTarget != null) {
                 valveOpenPercentage = newValveTarget;
             }
+        }
+    }
+
+    public static void setProblemsState(ProblemsState newProblemsState) {
+        synchronized (LOCK) {
+            problemsState = newProblemsState;
         }
     }
 }

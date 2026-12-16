@@ -7,8 +7,8 @@ import it.unibo.cus.model.enums.ProblemsState;
 public class CheckAndReconnectDBS implements HelperCheckConnection {
 
     private static long lastHeartbeat = System.currentTimeMillis();
-    
-    private static final long TIMEOUT_THRESHOLD = 3000; 
+
+    private static final long TIMEOUT_THRESHOLD = 3000;
 
     public static synchronized void ping() {
         lastHeartbeat = System.currentTimeMillis();
@@ -39,12 +39,12 @@ public class CheckAndReconnectDBS implements HelperCheckConnection {
     @Override
     public Runnable getTimeoutAction() {
         return () -> {
-            switch (State.problemsState) {
+            switch (State.getProblemsState()) {
                 case OK:
-                    State.problemsState = ProblemsState.NOT_AVAILABLE;
+                    State.setProblemsState(ProblemsState.NOT_AVAILABLE);
                     break;
                 case UNCONNECTED:
-                    State.problemsState = ProblemsState.UNCON_NOT_AVAIL;
+                    State.setProblemsState(ProblemsState.UNCON_NOT_AVAIL);
                     break;
                 default:
                     break;

@@ -46,12 +46,12 @@ public class CheckAndReconnectTMS implements HelperCheckConnection {
     @Override
     public Runnable getTimeoutAction() {
         return () -> {
-            switch (State.problemsState) {
+            switch (State.getProblemsState()) {
                 case OK:
-                    State.problemsState = ProblemsState.UNCONNECTED;
+                    State.setProblemsState(ProblemsState.UNCONNECTED);
                     break;
                 case NOT_AVAILABLE:
-                    State.problemsState = ProblemsState.UNCON_NOT_AVAIL;
+                    State.setProblemsState(ProblemsState.UNCON_NOT_AVAIL);
                     break;
                 default:
                     break;

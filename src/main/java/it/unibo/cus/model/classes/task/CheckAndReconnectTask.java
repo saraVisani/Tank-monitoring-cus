@@ -50,27 +50,31 @@ public class CheckAndReconnectTask implements Task {
     }
 
     private void updateProblemsState(String helperName) {
-        switch (State.problemsState) {
+        ProblemsState newProblemsState = null;
+        switch (State.getProblemsState()) {
             case UNCONNECTED:
                 if(helperName.equalsIgnoreCase("DBS")){
                     break;
                 }
-                State.problemsState = ProblemsState.OK;
+                newProblemsState = ProblemsState.OK;
                 break;
             case NOT_AVAILABLE:
                 if(helperName.equalsIgnoreCase("TMS")){
                     break;
                 }
-                State.problemsState = ProblemsState.OK;
+                newProblemsState = ProblemsState.OK;
                 break;
             case UNCON_NOT_AVAIL:
                 if (helperName.equalsIgnoreCase("TMS")) {
-                    State.problemsState = ProblemsState.NOT_AVAILABLE;
+                    newProblemsState = ProblemsState.NOT_AVAILABLE;
                 } else if (helperName.equalsIgnoreCase("DBS")) {
-                    State.problemsState = ProblemsState.UNCONNECTED;
+                    newProblemsState = ProblemsState.UNCONNECTED;
                 }
                 break;
             case OK:
+        }
+        if (newProblemsState != null) {
+            State.setProblemsState(newProblemsState);
         }
     }
 

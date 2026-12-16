@@ -15,20 +15,21 @@ public class DecideOpening implements Task {
     @Override
     public void tick() {
         timer.update();
-        if(State.waterLevel > l2){
+        float waterLevel = State.getWaterLevel();
+        if(waterLevel > l2){
             open = true;
-            State.valveOpenPercentage = 100;
+            State.setValveObj(100);
         } else {
-            if(State.waterLevel > l1){
+            if(waterLevel > l1){
                 if(open){
-                    State.valveOpenPercentage = 50;
+                    State.setValveObj(50);
                 } else {
                     if(!timer.isRunning()){
                         timer.start();
                     }
                 }
             } else {
-                State.valveOpenPercentage = 0;
+                State.setValveObj(0);
                 open = false;
                 timer.stop();
                 timer.reset();
@@ -38,13 +39,14 @@ public class DecideOpening implements Task {
 
     @Override
     public boolean guard() {
-        if(timer.isRunning() && State.workMode != WorkMode.AUTOMATIC){
+        State.SystemState snapshot = State.getSystemState();
+        if(timer.isRunning() && snapshot.workMode() != WorkMode.AUTOMATIC){
             timer.stop();
             timer.reset();
             open = false;
         }
-        return State.workMode == WorkMode.AUTOMATIC && State.problemsState != ProblemsState.UNCONNECTED
-                && State.problemsState != ProblemsState.UNCON_NOT_AVAIL;
+        return snapshot.workMode() == WorkMode.AUTOMATIC && snapshot.problemsState() != ProblemsState.UNCONNECTED
+                && snapshot.problemsState() != ProblemsState.UNCON_NOT_AVAIL;
     }
 
 }

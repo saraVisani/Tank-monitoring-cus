@@ -43,7 +43,7 @@ public class IOhelperTMS implements HelperInputOutput {
                 return;
             }
 
-            State.waterLevel = level;
+            State.setWaterLevel(level);
 
             System.out.println(
                 "valid water level payload: " + payload
