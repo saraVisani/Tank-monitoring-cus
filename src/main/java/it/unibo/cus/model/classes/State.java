@@ -208,6 +208,13 @@ public final class State {
         ProblemsState problemsState
     ){}
 
+    public record WCSio(
+        WorkMode workMode,
+        ProblemsState problemsState,
+        int valveOpenPercentage,
+        float waterLevel
+    ){}
+
     public static float getWaterLevel() {
         synchronized (LOCK) {
             return waterLevel;
@@ -220,9 +227,21 @@ public final class State {
         }
     }
 
+	public static boolean getSendConfirmHtml() {
+		synchronized (LOCK) {
+            return sendConfirmHtml;
+        }
+	}
+
     public static SystemState getSystemState() {
         synchronized (LOCK) {
             return new SystemState(workMode, problemsState);
+        }
+    }
+
+    public static WCSio getWCSio() {
+        synchronized (LOCK) {
+            return new WCSio(workMode, problemsState, valveOpenPercentage, waterLevel);
         }
     }
 
@@ -277,6 +296,74 @@ public final class State {
     public static void setProblemsState(ProblemsState newProblemsState) {
         synchronized (LOCK) {
             problemsState = newProblemsState;
+        }
+    }
+
+    public static boolean setWorkMode(WorkMode newWorkMode, boolean fromWCS) {
+        synchronized (LOCK) {
+            if (fromWCS) {
+                workModeWCS = newWorkMode;
+            }
+            if(dbsInactive){
+                workMode = newWorkMode;
+            } else {
+                sendConfirmHtml = true;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    public static boolean setValveOpenPercentage(int newValveOpenPercentage, boolean fromWCS) {
+        synchronized (LOCK) {
+            if (newValveOpenPercentage < 0 || newValveOpenPercentage > 100) {
+                return false;
+            }
+            if (fromWCS) {
+                valveOpenPercentageWCS = newValveOpenPercentage;
+            }
+            if(dbsInactive){
+                valveOpenPercentage = newValveOpenPercentage;
+            } else {
+                sendConfirmHtml = true;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    public static void setCurrentValvePercentage(int newCurrentValvePercentage) {
+        synchronized (LOCK) {
+            if (newCurrentValvePercentage >= 0 && newCurrentValvePercentage <= 100) {
+                valveCurrentPercentage = newCurrentValvePercentage;
+            }
+        }
+    }
+
+    public static void updateValveHandshake(String handshakeState, String state) {
+        synchronized (LOCK) {
+            htmlAnswerValve = false;
+            valveOpenPercentageWCS = valveOpenPercentage;
+            if(handshakeState.equalsIgnoreCase(state)){
+                sendConfirmHtml = false;
+            }
+        }
+    }
+
+    public static void endHandshake() {
+        synchronized (LOCK) {
+            if(htmlAnswerValve){
+                valveOpenPercentage = valveOpenPercentageWCS;
+            } else {
+                valveOpenPercentageWCS = valveOpenPercentage;
+            }
+            if(htmlAnswerState){
+                workMode = workModeWCS;
+            } else {
+                workModeWCS = workMode;
+            }
+            htmlAnswerValve = false;
+            htmlAnswerState = false;
         }
     }
 }

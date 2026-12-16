@@ -61,32 +61,23 @@ public class IOhelperWCS implements HelperInputOutput{
 
     @Override
     public void send() {
+        State.Snapshot snapshot = State.getSnapshot();
         boolean afterHandshake = false;
         // In automatic mode, valve confirmation is no longer required.
-        if(this.isWaitingValve() && State.workMode == WorkMode.AUTOMATIC && State.workModeWCS == WorkMode.AUTOMATIC
-            && !(State.problemsState == ProblemsState.UNCONNECTED && State.problemsState == ProblemsState.UNCON_NOT_AVAIL)){
+        if(this.isWaitingValve() && snapshot.workMode() == WorkMode.AUTOMATIC && snapshot.workModeWCS() == WorkMode.AUTOMATIC
+            && !(snapshot.problemsState() == ProblemsState.UNCONNECTED && snapshot.problemsState() == ProblemsState.UNCON_NOT_AVAIL)){
             this.resolveHandshake(HandshakeState.VALVE);
-            State.valveOpenPercentageWCS = State.valveOpenPercentage;
+            State.updateValveHandshake("VALVE", handshake.toString());
             if(!this.isWaiting()){
-                State.sendConfirmHtml = false;
+                afterHandshake = true;
             }
-            State.htmlAnswerValve = false;
         }
         if(this.isWaiting()){
-            if(!State.sendConfirmHtml){
+            if(!State.getSendConfirmHtml()){
                 afterHandshake = true;
                 // DBS has completed all pending confirmations.
                 this.resolveHandshake(HandshakeState.ALL);
-                if (State.htmlAnswerValve) {
-                    State.valveOpenPercentage = State.valveOpenPercentageWCS;
-                } else {
-                    State.valveOpenPercentageWCS = State.valveOpenPercentage;
-                }
-                if (State.htmlAnswerState) {
-                    State.workMode = State.workModeWCS;
-                } else {
-                    State.workModeWCS = State.workMode;
-                }
+                State.endHandshake();
             } else {
                 // Keep WCS informed about the pending handshake.
                 String handMsg = switch (handshake) {
@@ -109,27 +100,28 @@ public class IOhelperWCS implements HelperInputOutput{
         }
         // Send the regular system status once no handshake is pending.
         String message;
-        if(State.workMode != lastStateSend || afterHandshake){
-            message = State.workMode.toString();
-            lastStateSend = State.workMode;
+        State.WCSio wcsio = State.getWCSio();
+        if(wcsio.workMode() != lastStateSend || afterHandshake){
+            message = wcsio.workMode().toString();
+            lastStateSend = wcsio.workMode();
         } else {
             message = "NAN";
         }
-        message += "-" + State.problemsState.toStringForCommunication();
+        message += "-" + wcsio.problemsState().toStringForCommunication();
 
         // Water level is omitted when TMS is disconnected.
-        if (State.problemsState != ProblemsState.UNCONNECTED
-                && State.problemsState != ProblemsState.UNCON_NOT_AVAIL) {
-            message += "-" + State.waterLevel;
+        if (wcsio.problemsState() != ProblemsState.UNCONNECTED
+                && wcsio.problemsState() != ProblemsState.UNCON_NOT_AVAIL) {
+            message += "-" + wcsio.waterLevel();
         }
 
         // Include the valve target only when it is available in the current state.
-        if (State.problemsState != ProblemsState.UNCON_NOT_AVAIL
-                && (State.workMode == WorkMode.AUTOMATIC
-                || State.problemsState != ProblemsState.NOT_AVAILABLE)
-                && (State.valveOpenPercentage != lastValveSend || afterHandshake)) {
-            message += "-" + State.valveOpenPercentage;
-            lastValveSend = State.valveOpenPercentage;
+        if (wcsio.problemsState() != ProblemsState.UNCON_NOT_AVAIL
+                && (wcsio.workMode() == WorkMode.AUTOMATIC
+                || wcsio.problemsState() != ProblemsState.NOT_AVAILABLE)
+                && (wcsio.valveOpenPercentage() != lastValveSend || afterHandshake)) {
+            message += "-" + wcsio.valveOpenPercentage();
+            lastValveSend = wcsio.valveOpenPercentage();
         }
         try {
             serial.send(message);
@@ -290,23 +282,29 @@ public class IOhelperWCS implements HelperInputOutput{
         if (receivedMode != null) {
             // Format: WorkMode-currentPosition
             // Format: WorkMode-currentPosition-finalPosition
-            updateWorkMode(receivedMode);
+            if(State.setWorkMode(receivedMode, true)){
+                this.addHandshake(HandshakeState.STATE);
+            }
 
             if (parts.size() >= 2) {
-                updateCurrentPosition(parseInteger(parts.get(1)));
+                State.setCurrentValvePercentage(parseInteger(parts.get(1)));
             }
 
             if (parts.size() >= 3) {
-                updateFinalPosition(parseInteger(parts.get(2)));
+                if(State.setValveOpenPercentage(parseInteger(parts.get(2)), true)){
+                    this.addHandshake(HandshakeState.STATE);
+                }
             }
 
         } else {
             // Format: currentPosition
             // Format: currentPosition-finalPosition
-            updateCurrentPosition(parseInteger(parts.get(0)));
+            State.setCurrentValvePercentage(parseInteger(parts.get(0)));
 
             if (parts.size() >= 2) {
-                updateFinalPosition(parseInteger(parts.get(1)));
+                if(State.setValveOpenPercentage(parseInteger(parts.get(1)), true)){
+                    this.addHandshake(HandshakeState.STATE);
+                }
             }
         }
     }
@@ -317,44 +315,5 @@ public class IOhelperWCS implements HelperInputOutput{
         } catch (NumberFormatException e) {
             return -1;
         }
-    }
-
-    private void updateWorkMode(WorkMode receivedMode) {
-        if (receivedMode == State.workMode) {
-            State.workModeWCS = receivedMode;
-            return;
-        }
-
-        if (State.dbsInactive) {
-            State.workMode = receivedMode;
-        } else {
-            State.sendConfirmHtml = true;
-            this.addHandshake(HandshakeState.STATE);
-        }
-
-        State.workModeWCS = receivedMode;
-    }
-
-    private void updateCurrentPosition(int currentPosition) {
-        if (currentPosition >= 0 && currentPosition <= 100) {
-            State.valveCurrentPercentage = currentPosition;
-        }
-    }
-
-    private void updateFinalPosition(int finalPosition) {
-        if (finalPosition < 0 || finalPosition > 100) {
-            return;
-        }
-
-        if (finalPosition != State.valveOpenPercentage) {
-            if (State.dbsInactive) {
-                State.valveOpenPercentage = finalPosition;
-            } else {
-                this.addHandshake(HandshakeState.VALVE);
-                State.sendConfirmHtml = true;
-            }
-        }
-
-        State.valveOpenPercentageWCS = finalPosition;
     }
 }
