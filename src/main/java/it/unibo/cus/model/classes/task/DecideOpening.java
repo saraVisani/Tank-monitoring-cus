@@ -43,7 +43,8 @@ public class DecideOpening implements Task {
             timer.reset();
             open = false;
         }
-        return State.workMode == WorkMode.AUTOMATIC && State.problemsState != ProblemsState.UNCONNECTED && State.problemsState != ProblemsState.UNCON_NOT_AVAIL;
+        return State.workMode == WorkMode.AUTOMATIC && State.problemsState != ProblemsState.UNCONNECTED
+                && State.problemsState != ProblemsState.UNCON_NOT_AVAIL;
     }
 
 }

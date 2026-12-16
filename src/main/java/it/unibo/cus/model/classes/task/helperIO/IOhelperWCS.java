@@ -13,6 +13,8 @@ import jssc.SerialPortException;
 
 public class IOhelperWCS implements HelperInputOutput{
 
+    private static final String PORT = "COM7";
+
     private enum HandshakeState {
         /** No pending handshake. */
         IDLE,
@@ -27,10 +29,14 @@ public class IOhelperWCS implements HelperInputOutput{
     /** Current handshake state, tracking all pending WCS requests. */
     private HandshakeState handshake = HandshakeState.IDLE;
     private SerialChannel serial;
+    /** This three variables store the last sent handshake message and the last sent states for comparison. So messages are not sent twice. */
+    private String lastHandshakeMessage = "";
+    private WorkMode lastStateSend;
+    private int lastValveSend;
 
     public IOhelperWCS(){
         try {
-            serial = new SerialChannel("COM8", 9600);
+            serial = new SerialChannel(PORT, 9600);
         } catch (Exception e) {
             serial = null;
         }
@@ -55,12 +61,20 @@ public class IOhelperWCS implements HelperInputOutput{
 
     @Override
     public void send() {
+        boolean afterHandshake = false;
         // In automatic mode, valve confirmation is no longer required.
-        if(this.isWaitingValve() && State.workMode == WorkMode.AUTOMATIC && State.workModeWCS == WorkMode.AUTOMATIC){
+        if(this.isWaitingValve() && State.workMode == WorkMode.AUTOMATIC && State.workModeWCS == WorkMode.AUTOMATIC
+            && !(State.problemsState == ProblemsState.UNCONNECTED && State.problemsState == ProblemsState.UNCON_NOT_AVAIL)){
             this.resolveHandshake(HandshakeState.VALVE);
+            State.valveOpenPercentageWCS = State.valveOpenPercentage;
+            if(!this.isWaiting()){
+                State.sendConfirmHtml = false;
+            }
+            State.htmlAnswerValve = false;
         }
         if(this.isWaiting()){
             if(!State.sendConfirmHtml){
+                afterHandshake = true;
                 // DBS has completed all pending confirmations.
                 this.resolveHandshake(HandshakeState.ALL);
                 if (State.htmlAnswerValve) {
@@ -81,6 +95,10 @@ public class IOhelperWCS implements HelperInputOutput{
                     case ALL -> "Handshake-All";
                     case IDLE -> "";
                 };
+                if(handMsg.equals(lastHandshakeMessage)){
+                    return;
+                }
+                lastHandshakeMessage = handMsg;
                 try {
                     serial.send(handMsg);
                 } catch (SerialPortException e) {
@@ -90,7 +108,15 @@ public class IOhelperWCS implements HelperInputOutput{
             }
         }
         // Send the regular system status once no handshake is pending.
-        String message = State.workMode.toString() + "-" + State.problemsState.toStringForCommunication();
+        String message;
+        if(State.workMode != lastStateSend || afterHandshake){
+            message = State.workMode.toString();
+            lastStateSend = State.workMode;
+        } else {
+            message = "NAN";
+        }
+        message += "-" + State.problemsState.toStringForCommunication();
+
         // Water level is omitted when TMS is disconnected.
         if (State.problemsState != ProblemsState.UNCONNECTED
                 && State.problemsState != ProblemsState.UNCON_NOT_AVAIL) {
@@ -100,8 +126,10 @@ public class IOhelperWCS implements HelperInputOutput{
         // Include the valve target only when it is available in the current state.
         if (State.problemsState != ProblemsState.UNCON_NOT_AVAIL
                 && (State.workMode == WorkMode.AUTOMATIC
-                || State.problemsState != ProblemsState.NOT_AVAILABLE)) {
+                || State.problemsState != ProblemsState.NOT_AVAILABLE)
+                && (State.valveOpenPercentage != lastValveSend || afterHandshake)) {
             message += "-" + State.valveOpenPercentage;
+            lastValveSend = State.valveOpenPercentage;
         }
         try {
             serial.send(message);
@@ -112,7 +140,16 @@ public class IOhelperWCS implements HelperInputOutput{
 
     @Override
     public boolean guard() {
-        return serial != null && serial.isOpen();
+        boolean ok = serial != null && serial.isOpen();
+        if (!ok) {
+            try {
+                serial = new SerialChannel(PORT, 9600);
+            } catch (Exception e) {
+                serial = null;
+            }
+            ok = serial != null && serial.isOpen();
+        }
+        return ok;
     }
 
     private boolean isWaiting(){

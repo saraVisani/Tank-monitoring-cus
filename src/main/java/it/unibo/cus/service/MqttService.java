@@ -20,6 +20,7 @@ public class MqttService {
 
     private MqttClient client;
     private volatile String lastPayload;
+    private volatile long lastMessageTime = 0;
 
     public synchronized void connect() throws MqttException {
         if (client != null && client.isConnected()) {
@@ -68,6 +69,9 @@ public class MqttService {
                         String topic,
                         MqttMessage message) {
 
+                    long now = System.currentTimeMillis();
+                    lastMessageTime = now;
+
                     if (!TOPIC_LEVEL.equals(topic)) {
                         return;
                     }
@@ -96,6 +100,11 @@ public class MqttService {
 
     public boolean isConnected() {
         return client != null && client.isConnected();
+    }
+
+    public boolean isTMSConnected() {
+        long elapsed = System.currentTimeMillis() - lastMessageTime;
+        return lastMessageTime != 0 && elapsed < 30000;
     }
 
     /**

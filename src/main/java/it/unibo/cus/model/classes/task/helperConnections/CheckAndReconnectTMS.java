@@ -24,13 +24,13 @@ public class CheckAndReconnectTMS implements HelperCheckConnection {
 
     @Override
     public boolean checkConnection() {
-        return mqttService.isConnected();
+        return mqttService.isConnected() && mqttService.isTMSConnected();
     }
 
     @Override
     public boolean tryReconnect() {
         // The MQTT client manages reconnection automatically.
-        return mqttService.isConnected();
+        return mqttService.isConnected() && mqttService.isTMSConnected();
     }
 
     @Override
