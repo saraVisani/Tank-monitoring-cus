@@ -11,14 +11,10 @@ import it.unibo.cus.service.MqttService;
  */
 public final class State {
 
-    private State() {
-        // Prevent instantiation
-    }
+    private static final Object LOCK = new Object();
 
-    public static WorkMode workMode = WorkMode.AUTOMATIC;
-
-    public static ProblemsState problemsState =
-            ProblemsState.UNCON_NOT_AVAIL;
+    private static WorkMode workMode = WorkMode.AUTOMATIC;
+    private static ProblemsState problemsState = ProblemsState.UNCON_NOT_AVAIL;
 
     /**
      * WCS workMode change.
@@ -34,7 +30,7 @@ public final class State {
      * @see #sendConfirmHtml
      * @see #dbsInactive
      */
-    public static WorkMode workModeWCS = WorkMode.AUTOMATIC;
+    private static WorkMode workModeWCS = WorkMode.AUTOMATIC;
 
     /**
      * Desired valve opening percentage.
@@ -53,7 +49,7 @@ public final class State {
      * @see #valveCurrentPercentage
      * @see #valveOpenPercentageWCS
      */
-    public static int valveOpenPercentage = 0;
+    private static int valveOpenPercentage = 0;
 
     /**
      * Current valve opening percentage.
@@ -69,7 +65,7 @@ public final class State {
      *
      * @see #valveOpenPercentage
      */
-    public static int valveCurrentPercentage = 0;
+    private static int valveCurrentPercentage = 0;
 
     /**
      * WCS potentiometer opening percentage.
@@ -85,7 +81,7 @@ public final class State {
      * @see #valveOpenPercentage
      * @see #valveCurrentPercentage
      */
-    public static int valveOpenPercentageWCS = 0;
+    private static int valveOpenPercentageWCS = 0;
 
     /**
      * Indicates whether DBS has been inactive for too long.
@@ -99,7 +95,7 @@ public final class State {
      * @see #sendConfirmHtml
      * @see #htmlAnswerValve
      */
-    public static boolean dbsInactive = false;
+    private static boolean dbsInactive = false;
 
     /**
      * HTML confirmation handshake flag.
@@ -125,7 +121,7 @@ public final class State {
      * @see #htmlAnswerState
      * @see #dbsInactive
      */
-    public static boolean sendConfirmHtml = false;
+    private static boolean sendConfirmHtml = false;
 
     /**
      * HTML confirmation result.
@@ -153,7 +149,7 @@ public final class State {
      * @see #valveOpenPercentage
      * @see #dbsInactive
      */
-    public static boolean htmlAnswerValve = false;
+    private static boolean htmlAnswerValve = false;
 
     /**
      * HTML confirmation result.
@@ -181,9 +177,70 @@ public final class State {
      * @see #valveOpenPercentage
      * @see #dbsInactive
      */
-    public static boolean htmlAnswerState = false;
+    private static boolean htmlAnswerState = false;
 
-    public static float waterLevel = 0;
+    private static float waterLevel = 0f;
 
     public static MqttService serviceMQTT;
+
+    private State() {
+        // Prevent instantiation
+    }
+
+    // --- Consistent snapshot for IOhelperDBS ---
+    public record Snapshot(
+        float waterLevel,
+        int valveOpenPercentage,
+        int valveCurrentPercentage,
+        WorkMode workMode,
+        ProblemsState problemsState,
+        boolean sendConfirmHtml,
+        WorkMode workModeWCS,
+        int valveOpenPercentageWCS,
+        boolean dbsInactive,
+        boolean htmlAnswerState,
+        boolean htmlAnswerValve
+    ) {}
+
+    public static Snapshot getSnapshot() {
+        synchronized (LOCK) {
+            return new Snapshot(
+                waterLevel,
+                valveOpenPercentage,
+                valveCurrentPercentage,
+                workMode,
+                problemsState,
+                sendConfirmHtml,
+                workModeWCS,
+                valveOpenPercentageWCS,
+                dbsInactive,
+                htmlAnswerState,
+                htmlAnswerValve
+            );
+        }
+    }
+
+    // --- Dedicated methods for atomic updates ---
+    public static void setWaterLevel(float level) {
+        synchronized (LOCK) {
+            waterLevel = level;
+        }
+    }
+
+    public static void setDbsInactive(boolean inactive) {
+        synchronized (LOCK) {
+            dbsInactive = inactive;
+        }
+    }
+
+    public static void applyManualCommand(WorkMode newMode, Integer newValveTarget) {
+        synchronized (LOCK) {
+            if (newMode != null) {
+                workMode = newMode;
+            }
+            if (newValveTarget != null) {
+                valveOpenPercentage = newValveTarget;
+            }
+        }
+    }
 }
