@@ -6,6 +6,8 @@ import it.unibo.cus.model.classes.task.helperIO.IOhelperWCS;
 import it.unibo.cus.model.enums.ProblemsState;
 import it.unibo.cus.model.enums.WorkMode;
 import it.unibo.cus.service.MqttService;
+import it.unibo.cus.model.enums.HandshakePhase;
+import it.unibo.cus.model.enums.HandshakeScope;
 
 /**
  * Stores the global state of the system.
@@ -13,6 +15,9 @@ import it.unibo.cus.service.MqttService;
 public final class State {
 
     private static final Object LOCK = new Object();
+
+    private static HandshakePhase phase = HandshakePhase.IDLE;
+    private static HandshakeScope scope = HandshakeScope.NONE;
 
     private static WorkMode workMode = WorkMode.AUTOMATIC;
     private static ProblemsState problemsState = ProblemsState.UNCON_NOT_AVAIL;
@@ -100,85 +105,20 @@ public final class State {
 
     /**
      * HTML confirmation handshake flag.
-     *
-     * <p>Coordinates the confirmation process between WCS and DBS when WCS
-     * requests approval for a valve opening change in manual mode.
-     *
-     * <p><b>Protocol:</b>
-     * <ol>
-     *   <li>WCS sets this flag to {@code true} to request confirmation.</li>
-     *   <li>DBS processes the request and stores the result in {@link #htmlAnswerValve} and {@link #htmlAnswerState}.</li>
-     *   <li>DBS sets this flag to {@code false} to signal that the response is ready.</li>
-     *   <li>WCS detects the flag reset and reads {@link #htmlAnswerValve} and {@link #htmlAnswerState}.</li>
-     * </ol>
-     *
-     * <p><b>Modified by:</b>
-     * <ul>
-     *   <li>{@link IOhelperWCS} in manual mode, to request confirmation.</li>
-     *   <li>{@link IOhelperDBS} in manual mode, to signal that the response is ready.</li>
-     * </ul>
-     *
-     * @see #htmlAnswerValve
-     * @see #htmlAnswerState
-     * @see #dbsInactive
      */
     private static boolean sendConfirmHtml = false;
 
     /**
-     * HTML confirmation result.
-     *
-     * <p>Indicates whether the HTML interface accepts the valve opening change
-     * requested by WCS.
-     *
-     * <p><b>Possible values:</b>
-     * <ul>
-     *   <li>{@code true}: the requested change is accepted.</li>
-     *   <li>{@code false}: the requested change is rejected.</li>
-     * </ul>
-     *
-     * <p>The result is read by WCS after {@link #sendConfirmHtml} becomes
-     * {@code false}, indicating that DBS has completed the confirmation process.
-     *
-     * <p><b>Modified by:</b>
-     * <ul>
-     *   <li>{@link IOhelperDBS} in manual mode, after processing the response
-     *       from the HTML interface.</li>
-     * </ul>
-     *
-     * @see #htmlAnswerState
-     * @see #sendConfirmHtml
-     * @see #valveOpenPercentage
-     * @see #dbsInactive
+     * HTML confirmation result for valve opening change:
+     * {@code null} = not answered yet, {@code true} = accepted, {@code false} = rejected.
      */
-    private static boolean htmlAnswerValve = false;
+    private static Boolean htmlAnswerValve = null;
 
     /**
-     * HTML confirmation result.
-     *
-     * <p>Indicates whether the HTML interface accepts the work state change
-     * requested by WCS.
-     *
-     * <p><b>Possible values:</b>
-     * <ul>
-     *   <li>{@code true}: the requested change is accepted.</li>
-     *   <li>{@code false}: the requested change is rejected.</li>
-     * </ul>
-     *
-     * <p>The result is read by WCS after {@link #sendConfirmHtml} becomes
-     * {@code false}, indicating that DBS has completed the confirmation process.
-     *
-     * <p><b>Modified by:</b>
-     * <ul>
-     *   <li>{@link IOhelperDBS} in manual mode, after processing the response
-     *       from the HTML interface.</li>
-     * </ul>
-     *
-     * @see #htmlAnswerState
-     * @see #sendConfirmHtml
-     * @see #valveOpenPercentage
-     * @see #dbsInactive
+     * HTML confirmation result for work state change:
+     * {@code null} = not answered yet, {@code true} = accepted, {@code false} = rejected.
      */
-    private static boolean htmlAnswerState = false;
+    private static Boolean htmlAnswerState = null;
 
     private static float waterLevel = 0f;
 
@@ -199,22 +139,44 @@ public final class State {
         WorkMode workModeWCS,
         int valveOpenPercentageWCS,
         boolean dbsInactive,
-        boolean htmlAnswerState,
-        boolean htmlAnswerValve
+        Boolean htmlAnswerState,
+        Boolean htmlAnswerValve,
+        HandshakePhase phase,
+        HandshakeScope scope
     ) {}
 
     public record SystemState(
         WorkMode workMode,
         ProblemsState problemsState
-    ){}
+    ) {}
 
     public record WCSio(
         WorkMode workMode,
         ProblemsState problemsState,
         int valveOpenPercentage,
-        float waterLevel
-    ){}
+        float waterLevel,
+        HandshakePhase phase,
+        HandshakeScope scope,
+        boolean sendConfirmHtml,
+        Boolean htmlAnswerState,
+        Boolean htmlAnswerValve,
+        WorkMode workModeWCS,
+        int valveOpenPercentageWCS
+    ) {}
 
+    public record DBSio(
+        boolean sendConfirmHtml,
+        WorkMode workModeWCS,
+        int valveOpenPercentageWCS,
+        WorkMode workMode,
+        int valveOpenPercentage,
+        Boolean htmlAnswerState,
+        Boolean htmlAnswerValve,
+        HandshakePhase phase,
+        HandshakeScope scope
+    ) {}
+
+    // --- Getter ---
     public static float getWaterLevel() {
         synchronized (LOCK) {
             return waterLevel;
@@ -227,11 +189,23 @@ public final class State {
         }
     }
 
-	public static boolean getSendConfirmHtml() {
-		synchronized (LOCK) {
+    public static boolean getSendConfirmHtml() {
+        synchronized (LOCK) {
             return sendConfirmHtml;
         }
-	}
+    }
+
+    public static HandshakePhase getPhase() {
+        synchronized (LOCK) {
+            return phase;
+        }
+    }
+
+    public static HandshakeScope getScope() {
+        synchronized (LOCK) {
+            return scope;
+        }
+    }
 
     public static SystemState getSystemState() {
         synchronized (LOCK) {
@@ -241,7 +215,35 @@ public final class State {
 
     public static WCSio getWCSio() {
         synchronized (LOCK) {
-            return new WCSio(workMode, problemsState, valveOpenPercentage, waterLevel);
+            return new WCSio(
+                workMode,
+                problemsState,
+                valveOpenPercentage,
+                waterLevel,
+                phase,
+                scope,
+                sendConfirmHtml,
+                htmlAnswerState,
+                htmlAnswerValve,
+                workModeWCS,
+                valveOpenPercentageWCS
+            );
+        }
+    }
+
+    public static DBSio getDBSio() {
+        synchronized (LOCK) {
+            return new DBSio(
+                sendConfirmHtml,
+                workModeWCS,
+                valveOpenPercentageWCS,
+                workMode,
+                valveOpenPercentage,
+                htmlAnswerState,
+                htmlAnswerValve,
+                phase,
+                scope
+            );
         }
     }
 
@@ -258,12 +260,14 @@ public final class State {
                 valveOpenPercentageWCS,
                 dbsInactive,
                 htmlAnswerState,
-                htmlAnswerValve
+                htmlAnswerValve,
+                phase,
+                scope
             );
         }
     }
 
-    // --- Dedicated methods for atomic updates ---
+    // --- Metodi di aggiornamento atomico ---
     public static void setWaterLevel(float level) {
         synchronized (LOCK) {
             waterLevel = level;
@@ -272,7 +276,9 @@ public final class State {
 
     public static void setValveObj(int percentage) {
         synchronized (LOCK) {
-            valveOpenPercentage = percentage;
+            if (percentage >= 0 && percentage <= 100) {
+                valveOpenPercentage = percentage;
+            }
         }
     }
 
@@ -286,9 +292,15 @@ public final class State {
         synchronized (LOCK) {
             if (newMode != null) {
                 workMode = newMode;
+                if (phase == HandshakePhase.IDLE) {
+                    workModeWCS = newMode;
+                }
             }
-            if (newValveTarget != null) {
+            if (newValveTarget != null && newValveTarget >= 0 && newValveTarget <= 100) {
                 valveOpenPercentage = newValveTarget;
+                if (phase == HandshakePhase.IDLE) {
+                    valveOpenPercentageWCS = newValveTarget;
+                }
             }
         }
     }
@@ -299,18 +311,55 @@ public final class State {
         }
     }
 
-    public static boolean setWorkMode(WorkMode newWorkMode, boolean fromWCS) {
+    public static boolean updateWorkModes(WorkMode newWorkMode, boolean fromWCS) {
         synchronized (LOCK) {
-            if (fromWCS) {
-                workModeWCS = newWorkMode;
+            if (newWorkMode == null) {
+                return false;
             }
-            if(dbsInactive){
+            if (!fromWCS) {
                 workMode = newWorkMode;
-            } else {
-                sendConfirmHtml = true;
-                return true;
+                if (phase == HandshakePhase.IDLE) {
+                    workModeWCS = newWorkMode;
+                }
+                return false;
             }
-            return false;
+
+            workModeWCS = newWorkMode;
+            if (dbsInactive) {
+                workMode = newWorkMode;
+                return false;
+            }
+            if (newWorkMode == workMode && !hasStateScopeLocked()) {
+                return false;
+            }
+
+            htmlAnswerState = null;
+            scope = combineScopeLocked(scope, true);
+            phase = HandshakePhase.AWAITING_USER;
+            sendConfirmHtml = true;
+            return true;
+        }
+    }
+
+    public static void setWorkMode(WorkMode newWorkMode) {
+        synchronized (LOCK) {
+            if (newWorkMode != null) {
+                workMode = newWorkMode;
+                if (phase == HandshakePhase.IDLE) {
+                    workModeWCS = newWorkMode;
+                }
+            }
+        }
+    }
+
+    public static void setValveOpenPercentage(int newValveOpenPercentage) {
+        synchronized (LOCK) {
+            if (newValveOpenPercentage >= 0 && newValveOpenPercentage <= 100) {
+                valveOpenPercentage = newValveOpenPercentage;
+                if (phase == HandshakePhase.IDLE) {
+                    valveOpenPercentageWCS = newValveOpenPercentage;
+                }
+            }
         }
     }
 
@@ -319,16 +368,28 @@ public final class State {
             if (newValveOpenPercentage < 0 || newValveOpenPercentage > 100) {
                 return false;
             }
-            if (fromWCS) {
-                valveOpenPercentageWCS = newValveOpenPercentage;
-            }
-            if(dbsInactive){
+            if (!fromWCS) {
                 valveOpenPercentage = newValveOpenPercentage;
-            } else {
-                sendConfirmHtml = true;
-                return true;
+                if (phase == HandshakePhase.IDLE) {
+                    valveOpenPercentageWCS = newValveOpenPercentage;
+                }
+                return false;
             }
-            return false;
+
+            valveOpenPercentageWCS = newValveOpenPercentage;
+            if (dbsInactive) {
+                valveOpenPercentage = newValveOpenPercentage;
+                return false;
+            }
+            if (newValveOpenPercentage == valveOpenPercentage && !hasValveScopeLocked()) {
+                return false;
+            }
+
+            htmlAnswerValve = null;
+            scope = combineScopeLocked(scope, false);
+            phase = HandshakePhase.AWAITING_USER;
+            sendConfirmHtml = true;
+            return true;
         }
     }
 
@@ -340,30 +401,118 @@ public final class State {
         }
     }
 
-    public static void updateValveHandshake(String handshakeState, String state) {
+    public static void setHtmlAnswerState(Boolean newHtmlAnswerState) {
         synchronized (LOCK) {
-            htmlAnswerValve = false;
+            htmlAnswerState = newHtmlAnswerState;
+            advancePhaseIfCompleteLocked(false);
+        }
+    }
+
+    public static void setHtmlAnswerValve(Boolean newHtmlAnswerValve) {
+        synchronized (LOCK) {
+            htmlAnswerValve = newHtmlAnswerValve;
+            advancePhaseIfCompleteLocked(false);
+        }
+    }
+
+    public static void setSendConfirmHtml(boolean newSendConfirmHtml) {
+        synchronized (LOCK) {
+            sendConfirmHtml = newSendConfirmHtml;
+            if (!newSendConfirmHtml && phase == HandshakePhase.AWAITING_USER) {
+                phase = HandshakePhase.READY_FOR_WCS;
+            }
+        }
+    }
+
+    public static void updateValveHandshake(String handshakeState, String currentScopeName) {
+        synchronized (LOCK) {
+            htmlAnswerValve = null;
             valveOpenPercentageWCS = valveOpenPercentage;
-            if(handshakeState.equalsIgnoreCase(state)){
+            scope = removeValveScopeLocked(scope);
+            if (scope == HandshakeScope.NONE) {
+                resetHandshakeLocked();
+            } else if ("VALVE".equalsIgnoreCase(currentScopeName) || "STATE".equalsIgnoreCase(currentScopeName)) {
+                advancePhaseIfCompleteLocked(false);
+            } else if (handshakeState != null && handshakeState.equalsIgnoreCase(currentScopeName)) {
                 sendConfirmHtml = false;
+                phase = HandshakePhase.READY_FOR_WCS;
             }
         }
     }
 
     public static void endHandshake() {
         synchronized (LOCK) {
-            if(htmlAnswerValve){
-                valveOpenPercentage = valveOpenPercentageWCS;
+            if (hasValveScopeLocked()) {
+                if (Boolean.TRUE.equals(htmlAnswerValve)) {
+                    valveOpenPercentage = valveOpenPercentageWCS;
+                } else {
+                    valveOpenPercentageWCS = valveOpenPercentage;
+                }
             } else {
                 valveOpenPercentageWCS = valveOpenPercentage;
             }
-            if(htmlAnswerState){
-                workMode = workModeWCS;
+
+            if (hasStateScopeLocked()) {
+                if (Boolean.TRUE.equals(htmlAnswerState)) {
+                    workMode = workModeWCS;
+                } else {
+                    workModeWCS = workMode;
+                }
             } else {
                 workModeWCS = workMode;
             }
-            htmlAnswerValve = false;
-            htmlAnswerState = false;
+
+            resetHandshakeLocked();
         }
+    }
+
+    // --- Helper privati sotto LOCK ---
+    private static boolean hasStateScopeLocked() {
+        return scope == HandshakeScope.STATE || scope == HandshakeScope.BOTH;
+    }
+
+    private static boolean hasValveScopeLocked() {
+        return scope == HandshakeScope.VALVE || scope == HandshakeScope.BOTH;
+    }
+
+    private static HandshakeScope combineScopeLocked(HandshakeScope current, boolean addState) {
+        if (addState) {
+            return switch (current) {
+                case NONE, STATE -> HandshakeScope.STATE;
+                case VALVE, BOTH -> HandshakeScope.BOTH;
+            };
+        } else {
+            return switch (current) {
+                case NONE, VALVE -> HandshakeScope.VALVE;
+                case STATE, BOTH -> HandshakeScope.BOTH;
+            };
+        }
+    }
+
+    private static HandshakeScope removeValveScopeLocked(HandshakeScope current) {
+        return switch (current) {
+            case VALVE, NONE -> HandshakeScope.NONE;
+            case STATE, BOTH -> HandshakeScope.STATE;
+        };
+    }
+
+    private static void advancePhaseIfCompleteLocked(boolean forceEnd) {
+        if (phase != HandshakePhase.AWAITING_USER) {
+            return;
+        }
+        boolean modeDone = !hasStateScopeLocked() || htmlAnswerState != null;
+        boolean valveDone = !hasValveScopeLocked() || htmlAnswerValve != null;
+        if (forceEnd || (modeDone && valveDone)) {
+            sendConfirmHtml = false;
+            phase = HandshakePhase.READY_FOR_WCS;
+        }
+    }
+
+    private static void resetHandshakeLocked() {
+        phase = HandshakePhase.IDLE;
+        scope = HandshakeScope.NONE;
+        htmlAnswerState = null;
+        htmlAnswerValve = null;
+        sendConfirmHtml = false;
     }
 }
