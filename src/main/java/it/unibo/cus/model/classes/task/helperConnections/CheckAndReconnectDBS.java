@@ -39,6 +39,7 @@ public class CheckAndReconnectDBS implements HelperCheckConnection {
     @Override
     public Runnable getTimeoutAction() {
         return () -> {
+            State.setDbsInactive(true);
             switch (State.getProblemsState()) {
                 case OK:
                     State.setProblemsState(ProblemsState.NOT_AVAILABLE);
